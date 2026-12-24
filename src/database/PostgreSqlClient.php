@@ -14,7 +14,7 @@ use PDO;
  * Failures are written to the PHP error log and reported as `false` (or an empty array),
  * never echoed. Define INCLITOSTRICT as true to receive the exceptions.
  *
- * @author LeoCosta (Inclitoleo) <inclitoleo@yandex.com>
+ * @author LeoCosta (Inclitoleo) <baziliskb8@gmail.com>
  * @deprecated Use Inclitoleo\Pgsql\Database instead.
  */
 class PostgreSqlClient extends DataBaseConnection
