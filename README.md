@@ -2,7 +2,7 @@
 
 Simple, safe PostgreSQL library for PHP 8. Write SQL when you want SQL, use the builder when it saves you time, and treat JSONB as a first-class citizen. Works beside **Laravel**, **Symfony**, **CakePHP**, **CodeIgniter** and **Yii**. It does not replace their ORM.
 
-Package: `inclitoleo/pgsql`  
+Package: `inclitoleo/dbpgsql`  
 Namespace: `Inclitoleo\Pgsql\`  
 PHP: `>= 8.1` with `pdo_pgsql`, no other dependency  
 License: GPL-3.0-or-later
@@ -12,7 +12,7 @@ Code written for v1 (`PostgreSqlClient`) keeps working. See [Migrating from v1](
 ## Install
 
 ```shell
-composer require inclitoleo/pgsql
+composer require inclitoleo/dbpgsql
 ```
 
 ## Quick start

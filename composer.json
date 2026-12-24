@@ -1,5 +1,5 @@
 {
-    "name": "inclitoleo/pgsql",
+    "name": "inclitoleo/dbpgsql",
     "description": "Simple, safe PostgreSQL library for PHP 8. Raw SQL or query builder, with first-class JSONB. Works with Laravel, Symfony, CakePHP, CodeIgniter and Yii.",
     "type": "library",
     "keywords": [
