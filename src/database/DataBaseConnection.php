@@ -1,39 +1,48 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Inclitoleo\Pgsql\database;
 
-/**
- * @file ModelDataBase.php
- * Library responsible for DB connection control and manipulation
- * @name Haush Framework
- * @author LeoCosta (Inclitoleo) <inclitoleo@yandex.com>
- * @copyright Copyright (c) 202022
- * @created 2014-10-29 11:04
- * @revision - 2022-03-11 11:51
- * @version v1.5.2022
- */
+use Inclitoleo\Pgsql\Connection\ConnectionConfig;
 
+/**
+ * Reads the INCLITO* constants used by v1.
+ *
+ * @author LeoCosta (Inclitoleo) <inclitoleo@yandex.com>
+ * @deprecated Use Inclitoleo\Pgsql\Database::connect() instead.
+ */
 class DataBaseConnection
 {
-    
     /**
-     * Returns the database connection and its methods
+     * Returns the connection data
      * @return object
      */
-
-     protected function Conn()
+    protected function Conn()
     {
-        $dataconn = new \stdClass();
+        $constant = static fn (string $name, mixed $default = ''): mixed => defined($name) ? constant($name) : $default;
 
-        $dataconn->driver = INCLITODRIVER;
-        $dataconn->host = INCLITOHOST;
-        $dataconn->port = INCLITOPORT;
-        $dataconn->username = INCLITOUSER;
-        $dataconn->password = INCLITOPWD;
-        $dataconn->database = INCLITODBNAME;
-
-        return $dataconn;
+        return (object) [
+            'driver' => $constant('INCLITODRIVER', 'pgsql'),
+            'host' => $constant('INCLITOHOST'),
+            'port' => $constant('INCLITOPORT', 5432),
+            'username' => $constant('INCLITOUSER'),
+            'password' => $constant('INCLITOPWD'),
+            'database' => $constant('INCLITODBNAME'),
+        ];
     }
 
-}
+    protected function connectionConfig(): ConnectionConfig
+    {
+        $conn = $this->Conn();
 
+        return new ConnectionConfig(
+            host: (string) $conn->host,
+            port: (int) $conn->port,
+            database: (string) $conn->database,
+            username: (string) $conn->username,
+            password: (string) $conn->password,
+            persistent: true,
+        );
+    }
+}

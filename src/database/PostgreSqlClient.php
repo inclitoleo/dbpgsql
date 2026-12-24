@@ -1,301 +1,177 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Inclitoleo\Pgsql\database;
 
+use Inclitoleo\Pgsql\Database;
+use Inclitoleo\Pgsql\Exception\PgsqlException;
 use PDO;
-use PDOException;
 
 /**
- * Name of the class that contains the database manipulation handling methods.
- * Driver: pgsql Server (PostgreSQL)
+ * Keeps v1 code working on top of the new library.
  *
- * @name PostgreSqlClient
- * @author @author LeoCosta (Inclitoleo) <inclitoleo@yandex.com>
- * @copyright Copyright (c) 2022
- * @created 2022-02-18 10:12 AM
- * @revision 2022-03-11 11:57 AM
- * @file PostgreSqlClient.php
- * @version v1.0.2022
+ * Failures are written to the PHP error log and reported as `false` (or an empty array),
+ * never echoed. Define INCLITOSTRICT as true to receive the exceptions.
  *
+ * @author LeoCosta (Inclitoleo) <inclitoleo@yandex.com>
+ * @deprecated Use Inclitoleo\Pgsql\Database instead.
  */
 class PostgreSqlClient extends DataBaseConnection
 {
     /**
-     * key capsule
-     * @var    array
+     * @var array
      */
-    protected $encapsulateKey = array("`", "`");
+    protected $encapsulateKey = ['`', '`'];
 
     /**
-     * $driver connection
-     * @var    string
+     * @var PDO|null
      */
     protected $driver;
 
+    private ?Database $db = null;
+
     public function __construct()
     {
-        try {
-
-            $dns = "{$this->Conn()->driver}:host=" . $this->Conn()->host . ";port=" . $this->Conn()->port . ";dbname=" . $this->Conn()->database;
-
-            $options = array
-            (
-                PDO::ATTR_PERSISTENT => true
-            );
-
-            $this->driver = new PDO($dns, $this->Conn()->username, $this->Conn()->password, $options);
-
-            $this->driver->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-
-
-        } catch (PDOException $e) {
-            echo '##Verify configurations of the Database.##' . PHP_EOL;
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
+        $this->attempt(function (): void {
+            $db = Database::connect($this->connectionConfig(), decodeJson: false);
+            $this->driver = $db->pdo();
+            $this->db = $db;
+        }, null);
     }
 
     /**
-     * Insert data into the database
+     * Inserts a row; the properties of the object are the column names.
      *
-     * @abstract
-     * @param string $table - Get the name of the table.
-     * @param object $objValues - Receives the object with the values to be inserted.
-     * @return integer last value inserted
+     * @param string $table - Name of the table
+     * @param object $objValues - Values to be inserted
+     * @return integer generated id; 0 on failure or when the table has no integer id
      */
     public function insert(string $table, object $objValues): int
     {
-        $fields = array();
-        $values = array();
+        return $this->attempt(function () use ($table, $objValues): int {
+            $row = $this->db()->table(self::fold($table))->insert(self::foldKeys($objValues));
+            $id = $row->id ?? array_values(get_object_vars($row))[0] ?? 0;
 
-        foreach ($objValues as $key => $v) {
-            $fields[] = $key;
-            $values[] = "?";
-        }
-
-        $queryString = "INSERT INTO " . $table . " (" . implode(", ", $fields) . ")
-							VALUES (" . implode(", ", $values) . ")";
-
-        try {
-            $stmt = $this->driver->prepare($queryString);
-            $i = 1;
-
-            foreach ($objValues as $value) {
-                $stmt->bindValue($i++, $value);
-            }
-
-            if ($stmt->execute()) {
-                return $this->driver->lastInsertId();
-            }
-
-        } catch (PDOException $e) {
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
-
-        return false;
+            return is_numeric($id) ? (int) $id : 0;
+        }, 0);
     }
 
-
     /**
-     * Returns an element inside the object
+     * Returns the first row where the field has this value
      *
-     * @abstract
-     * @param string $table - Name of table in database
-     * @param string $field - Database field to be compared default FALSE
-     * @param int|float|string $value - Default search element FALSE
-     * @return object|boolean Returns only one row within an object.
+     * @param string $table - Name of the table
+     * @param string $field - Field to be compared; empty returns the first row of the table
+     * @param int|float|string|null $value - Value to search for
+     * @return object|false
      */
     public function select(string $table, string $field, $value)
     {
-        $condition = NULL;
-
-        if ($field && $value) {
-            $condition = " WHERE {$field} = ?";
-        }
-
-        $queryString = "SELECT * FROM " . $table . $condition;
-
-        try {
-            $stmt = $this->driver->prepare($queryString);
-
-            if (!empty($condition)) {
-                $stmt->bindParam(1, $value);
+        return $this->attempt(function () use ($table, $field, $value): object|false {
+            $query = $this->db()->table(self::fold($table));
+            if ($field !== '') {
+                $query->where(self::fold($field), '=', $value);
             }
 
-            if ($stmt->execute()) {
-                return $stmt->fetchObject();
-            }
-
-
-        } catch (PDOException $e) {
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-
-        }
-
-        return false;
+            return $query->first() ?? false;
+        }, false);
     }
 
     /**
-     * Returns multiple elements within the object
+     * Returns every row of the table
      *
-     * @abstract
-     * @param string $table - Name of table in database
-     * @param array|bool $sort - Array for sort, array('field','type') type:(ASC or DESC)
-     * @return array Returns only one row within an object.
+     * @param string $table - Name of the table
+     * @param array|bool $sort - array('field', 'ASC' or 'DESC')
+     * @return array
      */
-    public function select_s(string $table, $sort = FALSE): array
+    public function select_s(string $table, $sort = false): array
     {
-        $bysort = '';
-
-        if ($sort) {
-            $bysort = " ORDER BY " . $sort[0] . " " . $sort[1];
-        }
-
-        $queryString = "SELECT * FROM " . $table . $bysort;
-
-        try {
-            $stmt = $this->driver->prepare($queryString);
-
-            if ($stmt->execute()) {
-                return $stmt->fetchAll(PDO::FETCH_OBJ);
+        return $this->attempt(function () use ($table, $sort): array {
+            $query = $this->db()->table(self::fold($table));
+            if (is_array($sort) && isset($sort[0])) {
+                $query->orderBy(self::fold((string) $sort[0]), (string) ($sort[1] ?? 'ASC'));
             }
 
-        } catch (PDOException $e) {
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
-
-        return array();
+            return $query->get();
+        }, []);
     }
 
     /**
-     * Returns one or several elements within the object (via entire query)
+     * Runs a complete SELECT
      *
-     * @abstract
      * @param string $sqlSelect - SQL Statement
-     * @param string $type - Whether to return one or all lines [U = Unique / A = All] (Default -> U)
-     * @return array Array of returned data
+     * @param string $type - U = first row / A = all rows
+     * @param array $bindings - Values for the ? placeholders of the statement
+     * @return object|array|false
      */
-    public function select_all(string $sqlSelect, string $type = "U"): array
+    public function select_all(string $sqlSelect, string $type = 'U', array $bindings = []): object|array|false
     {
-        try {
-            $stmt = $this->driver->prepare($sqlSelect);
+        $all = strtoupper($type) === 'A';
 
-            $stmt->execute();
+        return $this->attempt(function () use ($sqlSelect, $all, $bindings): object|array|false {
+            $rows = $this->db()->select($sqlSelect, $bindings);
 
-            if (strtoupper($type) == "U") {
-                return $stmt->fetchObject();
-            } elseif (strtoupper($type) == "A") {
-                return $stmt->fetchAll(PDO::FETCH_OBJ);
-            }
-
-
-        } catch (PDOException $e) {
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
-
-        return array();
+            return $all ? $rows : ($rows[0] ?? false);
+        }, $all ? [] : false);
     }
 
     /**
-     * Updates data in the database of a given element
+     * Updates the rows where the field has this value
      *
-     * @abstract
-     * @param string $table - Database table
-     * @param object $objValues Object with values to update
-     * (
-     *      "field_1->new_value_1",
-     *      "field_2->new_value_2",
-     *      [...]
-     * )
+     * @param string $table - Name of the table
+     * @param object $objValues - New values
      * @param string $field - Field used as criteria
-     * @param string $value - Value used as criterion
+     * @param string $value - Value used as criteria
      * @return boolean true on success or false otherwise
      */
     public function update(string $table, object $objValues, string $field, string $value): bool
     {
-        $fields = array();
-        $values = array();
+        return $this->attempt(function () use ($table, $objValues, $field, $value): bool {
+            $this->db()->table(self::fold($table))
+                ->where(self::fold($field), '=', $value)
+                ->update(self::foldKeys($objValues));
 
-        foreach ($objValues as $key => $_value) {
-            $fields[] = $key . " = ?";
-            $values[] = $_value;
-        }
-
-        $values[] = $value;
-
-        $queryString = "UPDATE " . $table . " SET " . implode(", ", $fields) . " WHERE " . $field . " = ?";
-
-        try {
-            $stmt = $this->driver->prepare($queryString);
-
-            for ($i = 1; $i <= count($values); $i++) {
-                $stmt->bindValue($i, $values[$i - 1]);
-            }
-
-            if ($stmt->execute()) {
-                return true;
-            }
-
-        } catch (PDOException $e) {
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
-
-        return false;
+            return true;
+        }, false);
     }
 
     /**
-     * Removes data from the database of a given element
+     * Removes the rows where the field has this value
      *
-     * @abstract
-     * @param string $table - Database table
+     * @param string $table - Name of the table
      * @param string $field - Field used as criteria
      * @param int|float|string $value - Value used as criteria
-     * @return boolean true on success or false otherwise
+     * @return boolean true when something was removed
      */
     public function delete(string $table, string $field, $value): bool
     {
-        try {
-
-            $queryString = "DELETE FROM " . $table . " WHERE {$field} = ?";
-
-            $stmt = $this->driver->prepare($queryString);
-            $stmt->bindValue(1, $value);
-
-            if ($stmt->execute()) {
-                return $stmt->rowCount();
-            }
-
-
-        } catch (PDOException $e) {
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
-
-        return false;
+        return $this->attempt(
+            fn (): bool => $this->db()->table(self::fold($table))->where(self::fold($field), '=', $value)->delete() > 0,
+            false,
+        );
     }
 
     /**
-     * @abstract
-     * Initiate an SLQ transaction in case of error perform rollback
-     * @param string $sql
-     * @return array
+     * Runs a statement inside a transaction
      *
+     * @param string $sql
+     * @param array $bindings - Values for the ? placeholders of the statement
+     * @return array rows, when the statement returns any
      */
-    public function execute(string $sql): array
+    public function execute(string $sql, array $bindings = []): array
     {
-        try {
+        return $this->attempt(
+            fn (): array => $this->db()->transaction(static fn (Database $db): array => $db->select($sql, $bindings)),
+            [],
+        );
+    }
 
-            $this->driver->beginTransaction();
-            $stmt = $this->driver->prepare($sql);
-            $stmt->execute();
-            $this->driver->commit();
-
-            return $stmt->fetchAll(PDO::FETCH_OBJ);
-
-        } catch (PDOException $e) {
-            $this->driver->rollBack();
-            echo $e->getMessage() . ' (Line file: ' . $e->getLine() . ') ' . $e->getFile() . PHP_EOL;
-        }
-
-        return array();
+    /**
+     * The new API on the same connection, to migrate gradually. JSON columns are not decoded.
+     */
+    public function db(): Database
+    {
+        return $this->db ?? throw new PgsqlException('PostgreSqlClient is not connected.');
     }
 
     /**
@@ -315,14 +191,43 @@ class PostgreSqlClient extends DataBaseConnection
     }
 
     /**
-     * Protected: Doubles the single quotes (') in the input string
-     *
-     * @param string $string - String to take effect
-     * @return string String change
+     * v1 sent names unquoted, which PostgreSQL folds to lower case.
      */
-    protected function escapeString(string $string): string
+    private static function fold(string $name): string
     {
-        return preg_replace("/'/is", "''", $string);
+        return strtolower(trim($name));
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private static function foldKeys(object $values): array
+    {
+        $row = [];
+        foreach (get_object_vars($values) as $key => $value) {
+            $row[self::fold((string) $key)] = $value;
+        }
+
+        return $row;
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $action
+     * @param T $fallback
+     * @return T
+     */
+    private function attempt(callable $action, mixed $fallback): mixed
+    {
+        try {
+            return $action();
+        } catch (PgsqlException $e) {
+            if (defined('INCLITOSTRICT') && constant('INCLITOSTRICT') === true) {
+                throw $e;
+            }
+            error_log('[dbpgsql] ' . $e->getDetail());
+
+            return $fallback;
+        }
+    }
 }
