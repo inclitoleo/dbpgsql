@@ -55,5 +55,9 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_pgsql
           coverage: none
+      # Laravel 10, the last one for PHP 8.1, has open advisories and Composer refuses to
+      # install it. It is only a test dependency, so allow it in this job alone.
+      - if: matrix.php == '8.1'
+        run: composer config policy.advisories.block false
       - run: composer update --prefer-dist --no-interaction --no-progress
       - run: composer test
