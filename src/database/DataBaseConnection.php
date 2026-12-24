@@ -9,7 +9,7 @@ use Inclitoleo\Pgsql\Connection\ConnectionConfig;
 /**
  * Reads the INCLITO* constants used by v1.
  *
- * @author LeoCosta (Inclitoleo) <inclitoleo@yandex.com>
+ * @author LeoCosta (Inclitoleo) <baziliskb8@gmail.com>
  * @deprecated Use Inclitoleo\Pgsql\Database::connect() instead.
  */
 class DataBaseConnection
